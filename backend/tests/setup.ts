@@ -1,0 +1,10 @@
+process.env.NODE_ENV = "test";
+process.env.PORT = "5000";
+process.env.MONGODB_URI = "mongodb://127.0.0.1:27017/taskmanager_test";
+process.env.JWT_SECRET = "test-only-secret-that-is-at-least-thirty-two-characters";
+process.env.JWT_EXPIRES_IN = "1h";
+process.env.CORS_ORIGIN = "http://localhost:5173";
+process.env.STORAGE_PROVIDER = "local";
+process.env.UPLOAD_DIR = "test-uploads";
+process.env.LOG_LEVEL = "silent";
+process.env.APP_VERSION = "test";
