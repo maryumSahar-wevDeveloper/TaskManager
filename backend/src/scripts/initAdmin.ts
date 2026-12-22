@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { env } from "../config/env";
+import { AuthSession } from "../models/AuthSession";
 import { User } from "../models/User";
 
 async function initAdmin() {
@@ -12,6 +13,7 @@ async function initAdmin() {
   await mongoose.connect(env.MONGODB_URI);
   const existing = await User.findOne({ email });
   if (existing) {
+    await AuthSession.updateMany({ user: existing._id, revokedAt: null }, { revokedAt: new Date() });
     existing.role = "admin";
     existing.name = name;
     existing.password = password;

@@ -8,6 +8,10 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const response = await fetch(`${baseUrl}${path}`, { ...options, headers });
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    localStorage.removeItem("taskflow-token");
+    window.dispatchEvent(new Event("taskflow:unauthorized"));
+  }
   if (!response.ok) throw new Error(data.message || `Request failed (${response.status})`);
   return data as T;
 }

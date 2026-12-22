@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
+import jwt from "jsonwebtoken";
 import { app } from "../src/app";
+import { AuthSession } from "../src/models/AuthSession";
 import { User } from "../src/models/User";
 import { Task } from "../src/models/Task";
 
@@ -22,7 +24,7 @@ describe("REST API", () => {
     }
   });
   afterEach(async () => {
-    if (mongoose.connection.readyState === 1) await Promise.all([User.deleteMany({}), Task.deleteMany({})]);
+    if (mongoose.connection.readyState === 1) await Promise.all([AuthSession.deleteMany({}), User.deleteMany({}), Task.deleteMany({})]);
   });
   afterAll(async () => { await mongoose.disconnect(); if (mongo) await mongo.stop(); });
 
@@ -36,6 +38,13 @@ describe("REST API", () => {
     const login = await request(app).post("/api/auth/login").send({ email: "example@example.com", password: "correct-horse-battery" });
     expect(login.status).toBe(200);
     expect(login.body.token).toBeTruthy();
+    const claims = jwt.decode(login.body.token);
+    expect(claims).toMatchObject({ iss: "task-manager-api", aud: "task-manager-client" });
+    if (!claims || typeof claims === "string" || typeof claims.exp !== "number" || typeof claims.iat !== "number") {
+      throw new Error("Login token must include issued-at and expiration claims");
+    }
+    expect(claims.exp - claims.iat).toBeGreaterThan(0);
+    expect(claims.exp - claims.iat).toBeLessThanOrEqual(3600);
   });
 
   it("rejects invalid credentials and unauthenticated task access", async () => {
@@ -44,6 +53,35 @@ describe("REST API", () => {
     expect((await request(app).get("/api/tasks")).status).toBe(401);
     const token = await register("filters@example.com");
     expect((await request(app).get("/api/tasks?status=unknown").set("Authorization", `Bearer ${token}`)).status).toBe(400);
+  });
+
+  it("revokes only the logged-out token and rejects expired server-side sessions", async () => {
+    const token = await register("logout@example.com");
+    const secondToken = (await request(app).post("/api/auth/login").send({
+      email: "logout@example.com", password: "correct-horse-battery"
+    })).body.token as string;
+
+    expect((await request(app).post("/api/auth/logout").set("Authorization", `Bearer ${token}`)).status).toBe(204);
+    expect((await request(app).get("/api/tasks").set("Authorization", `Bearer ${token}`)).status).toBe(401);
+    expect((await request(app).get("/api/tasks").set("Authorization", `Bearer ${secondToken}`)).status).toBe(200);
+
+    await AuthSession.updateOne({
+      user: (await User.findOne({ email: "logout@example.com" }))!._id,
+      revokedAt: null
+    }, { expiresAt: new Date(Date.now() - 1000) });
+    expect((await request(app).get("/api/tasks").set("Authorization", `Bearer ${secondToken}`)).status).toBe(401);
+  });
+
+  it("uses the current account role and rejects sessions for deleted accounts", async () => {
+    const admin = await User.create({ name: "Administrator", email: "role-check@example.com", password: "correct-horse-battery", role: "admin" });
+    const token = (await request(app).post("/api/auth/login").send({
+      email: admin.email, password: "correct-horse-battery"
+    })).body.token as string;
+
+    await User.updateOne({ _id: admin._id }, { role: "user" });
+    expect((await request(app).get("/api/admin/users").set("Authorization", `Bearer ${token}`)).status).toBe(403);
+    await User.deleteOne({ _id: admin._id });
+    expect((await request(app).get("/api/admin/users").set("Authorization", `Bearer ${token}`)).status).toBe(401);
   });
 
   it("supports task CRUD and prevents another user from accessing the task", async () => {

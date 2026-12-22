@@ -67,7 +67,7 @@ Backend variables (see `backend/.env.example`):
 | `PORT` | No | API port; default `5000` |
 | `MONGODB_URI` | Yes | MongoDB connection URI |
 | `JWT_SECRET` | Yes | Secret of at least 32 characters; keep private |
-| `JWT_EXPIRES_IN` | No | JWT lifetime; default `1h` |
+| `JWT_EXPIRES_IN` | No | JWT lifetime from `60s` through `1h`; default `15m`. Every token is tied to a server-side session and revoked when signed out. |
 | `CORS_ORIGIN` | No | Allowed frontend origin |
 | `STORAGE_PROVIDER` | No | `local` (default) or `s3` |
 | `UPLOAD_DIR` | No | Local attachment directory; default `uploads` |
@@ -111,6 +111,7 @@ Authenticated routes require `Authorization: Bearer <JWT>`. Task ownership is en
 |---|---|---|---|
 | `POST` | `/api/auth/register` | Public | Register a regular user |
 | `POST` | `/api/auth/login` | Public | Return JWT and user profile |
+| `POST` | `/api/auth/logout` | Signed-in | Revoke the current token immediately |
 | `GET` | `/api/auth/me` | Signed-in | Current profile |
 | `GET` | `/api/tasks` | Signed-in | List visible tasks; supports `search`, `status`, `priority` query filters |
 | `POST` | `/api/tasks` | Signed-in | Create a task |

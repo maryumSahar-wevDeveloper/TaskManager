@@ -7,7 +7,7 @@ interface AuthValue {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -16,6 +16,15 @@ type AuthResponse = { token: string; user: User };
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const clearSession = () => {
+      localStorage.removeItem("taskflow-token");
+      setUser(null);
+    };
+    window.addEventListener("taskflow:unauthorized", clearSession);
+    return () => window.removeEventListener("taskflow:unauthorized", clearSession);
+  }, []);
 
   useEffect(() => {
     if (!localStorage.getItem("taskflow-token")) {
@@ -37,7 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signUp(name: string, email: string, password: string) {
     await accept(await api<AuthResponse>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) }));
   }
-  function signOut() {
+  async function signOut() {
+    await api<void>("/auth/logout", { method: "POST" });
     localStorage.removeItem("taskflow-token");
     setUser(null);
   }
